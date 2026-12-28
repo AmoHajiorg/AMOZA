@@ -38,3 +38,5 @@
 - در صورت تغییر دستی `.env`، مجوز فایل را محدود نگه دارید و سرویس را از منوی AMOZA یا systemd مجدداً راه‌اندازی کنید.
 
 </div>
+
+<!-- Application configuration documentation -->
