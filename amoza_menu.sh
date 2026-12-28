@@ -111,10 +111,12 @@ get_menu_version() {
             ver="$(tr -d '[:space:]' < "$target_dir/VERSION" 2>/dev/null || true)"
         fi
         if [[ -z "$ver" ]]; then
-            ver=$(grep -m1 -E '^MENU_VERSION="[^"]+"' "$target" 2>/dev/null | sed -E 's/.*"([^"]+)".*/\1/' || true)
+            ver=$(grep -m1 -E '^MENU_VERSION="[^$"]+"' "$target" 2>/dev/null | sed -E 's/.*"([^"]+)".*/\1/' || true)
         fi
     fi
-    [[ -n "$ver" ]] || ver="$(load_project_version)"
+    if [[ -z "$ver" || "$ver" == *'$('* ]]; then
+        ver="$(load_project_version)"
+    fi
     echo "${ver:-unknown}"
 }
 

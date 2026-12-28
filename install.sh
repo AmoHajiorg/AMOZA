@@ -182,6 +182,11 @@ sleep 2
 
 if systemctl is-active --quiet "$SERVICE"; then
     echo -e "${GREEN}AMOZA nasb shod va roshane.${NC}"
+    echo -e "${CYAN}Dar hale baz kardan menu modiriat...${NC}"
+    sleep 1
+    if [[ -t 0 || -e /dev/tty ]]; then
+        exec "$SELF_BIN" < /dev/tty
+    fi
     echo -e "${CYAN}Modiriat: ${GREEN}sudo amoza${NC}"
 else
     echo -e "${RED}Service bala nayomad. Log:${NC}"
