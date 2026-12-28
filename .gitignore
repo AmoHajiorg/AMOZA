@@ -1,0 +1,19 @@
+# Secrets, Keys & Database
+.env
+.env.*
+.secret.key
+*.key
+*.pem
+*.db
+*.db-wal
+*.db-shm
+*.bak
+*.bak.*
+
+# Runtime & Virtualenv
+venv/
+storage/
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
