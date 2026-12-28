@@ -186,3 +186,5 @@ else
     journalctl -u "$SERVICE" -n 20 --no-pager
     exit 1
 fi
+
+# Installation script documentation
