@@ -53,7 +53,20 @@ PROJECT_CHANNEL = "AmoHaji"
 PROJECT_LICENSE = "All Rights Reserved"
 _ATTRIBUTION_SEAL = "d7bb6681f3629562"
 BRAND_NAME = (os.environ.get("BRAND_NAME") or PROJECT_NAME).strip()[:64]
-BOT_VERSION = "3.5.0"
+def _load_project_version() -> str:
+    """خواندن نسخه مرکزی پروژه از فایل VERSION."""
+    for _cand in (os.path.join(BASE, "VERSION"), "/opt/amoza/VERSION"):
+        try:
+            with open(_cand, "r", encoding="utf-8") as _vf:
+                _v = _vf.read().strip()
+                if _v:
+                    return _v
+        except OSError:
+            pass
+    return "unknown"
+
+
+BOT_VERSION = _load_project_version()
 DB_PATH = os.environ.get("DB_PATH") or os.path.join(BASE, "bot.db")
 SECRET_KEY_PATH = os.environ.get("SECRET_KEY_PATH") or os.path.join(BASE, ".secret.key")
 ALLOWED_QUICK_CHARGES = (300_000, 600_000, 1_000_000)

@@ -10,7 +10,21 @@ SERVICE="amoza"
 APP_USER="amoza"
 BACKUP_DIR="$APP_DIR/storage/backups"
 SELF_BIN="/usr/local/bin/amoza"
-MENU_VERSION="3.5.0"
+load_project_version() {
+    local _f _v _script_dir
+    _script_dir="$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")"
+    for _f in "$APP_DIR/VERSION" "$_script_dir/VERSION"; do
+        if [[ -f "$_f" ]]; then
+            _v="$(tr -d '[:space:]' < "$_f" 2>/dev/null || true)"
+            if [[ -n "$_v" ]]; then
+                echo "$_v"
+                return 0
+            fi
+        fi
+    done
+    echo "unknown"
+}
+MENU_VERSION="$(load_project_version)"
 DEFAULT_UPDATE_REPO="AmoHajiorg/AMOZA"
 DEFAULT_UPDATE_BRANCH="main"
 
@@ -74,19 +88,33 @@ python_bin() {
 
 get_bot_version() {
     local target="${1:-$APP_DIR/bot.py}"
-    local ver=""
+    local ver="" target_dir=""
     if [[ -f "$target" ]]; then
-        ver=$(grep -m1 -E '^BOT_VERSION[[:space:]]*=' "$target" 2>/dev/null | sed -E 's/.*"([^"]+)".*/\1/' || true)
+        target_dir="$(dirname "$target")"
+        if [[ -f "$target_dir/VERSION" ]]; then
+            ver="$(tr -d '[:space:]' < "$target_dir/VERSION" 2>/dev/null || true)"
+        fi
+        if [[ -z "$ver" ]]; then
+            ver=$(grep -m1 -E '^BOT_VERSION[[:space:]]*=[[:space:]]*"[^"]+"' "$target" 2>/dev/null | sed -E 's/.*"([^"]+)".*/\1/' || true)
+        fi
     fi
+    [[ -n "$ver" ]] || ver="$(load_project_version)"
     echo "${ver:-unknown}"
 }
 
 get_menu_version() {
     local target="${1:-$SELF_BIN}"
-    local ver=""
+    local ver="" target_dir=""
     if [[ -f "$target" ]]; then
-        ver=$(grep -m1 -E '^MENU_VERSION=' "$target" 2>/dev/null | sed -E 's/.*"([^"]+)".*/\1/' || true)
+        target_dir="$(dirname "$target")"
+        if [[ -f "$target_dir/VERSION" ]]; then
+            ver="$(tr -d '[:space:]' < "$target_dir/VERSION" 2>/dev/null || true)"
+        fi
+        if [[ -z "$ver" ]]; then
+            ver=$(grep -m1 -E '^MENU_VERSION="[^"]+"' "$target" 2>/dev/null | sed -E 's/.*"([^"]+)".*/\1/' || true)
+        fi
     fi
+    [[ -n "$ver" ]] || ver="$(load_project_version)"
     echo "${ver:-unknown}"
 }
 
@@ -573,7 +601,7 @@ apply_update_stage() {
     [[ -f "$sroot/requirements.txt" ]] && stage_req="$sroot/requirements.txt"
 
     local has_code=0
-    if [[ -n "$stage_bot" || -n "$stage_req" || -d "$sroot/core" || -d "$sroot/database" || -d "$sroot/app" || -d "$sroot/scripts" || -d "$sroot/terminal" || -f "$sroot/LICENSE" || -f "$sroot/NOTICE" ]]; then
+    if [[ -n "$stage_bot" || -n "$stage_req" || -d "$sroot/core" || -d "$sroot/database" || -d "$sroot/app" || -d "$sroot/scripts" || -d "$sroot/terminal" || -f "$sroot/LICENSE" || -f "$sroot/NOTICE" || -f "$sroot/VERSION" ]]; then
         has_code=1
     fi
 
@@ -772,6 +800,7 @@ do_update_online() {
     curl_fetch "${raw_url}/requirements.txt" "$tmp_dir/requirements.txt" 2>/dev/null || rm -f "$tmp_dir/requirements.txt"
     curl_fetch "${raw_url}/LICENSE" "$tmp_dir/LICENSE" 2>/dev/null || rm -f "$tmp_dir/LICENSE"
     curl_fetch "${raw_url}/NOTICE" "$tmp_dir/NOTICE" 2>/dev/null || rm -f "$tmp_dir/NOTICE"
+    curl_fetch "${raw_url}/VERSION" "$tmp_dir/VERSION" 2>/dev/null || rm -f "$tmp_dir/VERSION"
     curl_fetch "${raw_url}/SHA256SUMS" "$tmp_dir/SHA256SUMS" 2>/dev/null || rm -f "$tmp_dir/SHA256SUMS"
     # Clean token file zoodtar az edame
     [[ -n "$curl_cfg" ]] && rm -f "$curl_cfg"
@@ -933,10 +962,9 @@ do_update() {
         valid_repo_slug "$r_disp" || r_disp="tanzim nashode"
         echo "  1) online      Update az GitHub ($r_disp)"
         echo "  2) offline     Update ba file (.py/.sh/.zip/.tar.gz)"
-        echo "  3) repo        Tanzim GitHub repo va token"
         echo "  0) back        Bargasht"
         line
-        read -rp "Kodoom [0-3]: " uc
+        read -rp "Kodoom [0-2]: " uc
         case "$uc" in
             1)
                 MENU_RELOAD_NEEDED=0
@@ -950,7 +978,6 @@ do_update() {
                 pause
                 [[ "$MENU_RELOAD_NEEDED" -eq 1 ]] && exec "$SELF_BIN"
                 ;;
-            3) configure_update_repo; pause ;;
             0) return ;;
             *) echo -e "${RED}Eshtebahe.${NC}"; sleep 1 ;;
         esac

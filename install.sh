@@ -70,6 +70,7 @@ curl_get "${RAW_URL}/amoza_menu.sh" "$tmp_dir/amoza_menu.sh"
 curl_get "${RAW_URL}/requirements.txt" "$tmp_dir/requirements.txt"
 curl_get "${RAW_URL}/LICENSE" "$tmp_dir/LICENSE" || true
 curl_get "${RAW_URL}/NOTICE" "$tmp_dir/NOTICE" || true
+curl_get "${RAW_URL}/VERSION" "$tmp_dir/VERSION" || true
 
 if curl_get "${RAW_URL}/SHA256SUMS" "$tmp_dir/SHA256SUMS" 2>/dev/null; then
     echo -e "${YELLOW}Check esalat file ha (SHA256)...${NC}"
@@ -94,6 +95,7 @@ cp -f "$tmp_dir/amoza_bot.py" "$APP_DIR/bot.py"
 cp -f "$tmp_dir/requirements.txt" "$APP_DIR/requirements.txt"
 [[ -f "$tmp_dir/LICENSE" ]] && cp -f "$tmp_dir/LICENSE" "$APP_DIR/LICENSE"
 [[ -f "$tmp_dir/NOTICE" ]] && cp -f "$tmp_dir/NOTICE" "$APP_DIR/NOTICE"
+[[ -f "$tmp_dir/VERSION" ]] && cp -f "$tmp_dir/VERSION" "$APP_DIR/VERSION"
 install -m 755 "$tmp_dir/amoza_menu.sh" "$SELF_BIN"
 
 if [[ ! -d "$APP_DIR/venv" ]]; then
