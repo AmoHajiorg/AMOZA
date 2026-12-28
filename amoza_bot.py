@@ -53,7 +53,7 @@ PROJECT_CHANNEL = "AmoHaji"
 PROJECT_LICENSE = "All Rights Reserved"
 _ATTRIBUTION_SEAL = "d7bb6681f3629562"
 BRAND_NAME = (os.environ.get("BRAND_NAME") or PROJECT_NAME).strip()[:64]
-BOT_VERSION = "3.5.0"
+BOT_VERSION = "3.5.1"
 DB_PATH = os.environ.get("DB_PATH") or os.path.join(BASE, "bot.db")
 SECRET_KEY_PATH = os.environ.get("SECRET_KEY_PATH") or os.path.join(BASE, ".secret.key")
 ALLOWED_QUICK_CHARGES = (300_000, 600_000, 1_000_000)
@@ -3595,5 +3595,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-# Bot implementation documentation

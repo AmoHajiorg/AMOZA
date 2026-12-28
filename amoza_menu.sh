@@ -1444,5 +1444,3 @@ while true; do
         *) echo -e "${RED}Eshtebahe.${NC}"; sleep 1 ;;
     esac
 done
-
-# Server management menu documentation
