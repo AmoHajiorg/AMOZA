@@ -807,18 +807,23 @@ do_update_online() {
     # Clean token file zoodtar az edame
     [[ -n "$curl_cfg" ]] && rm -f "$curl_cfg"
 
-    local cur_bot_v new_bot_v cur_menu_v new_menu_v bot_same=0 menu_same=0 req_same=1
+    local cur_bot_v new_bot_v cur_menu_v new_menu_v bot_same=0 menu_same=0 req_same=1 ver_same=1
     cur_bot_v="$(get_bot_version "$APP_DIR/bot.py")"
     new_bot_v="$(get_bot_version "$tmp_dir/amoza_bot.py")"
     cur_menu_v="$(get_menu_version "$SELF_BIN")"
     new_menu_v="$([[ -f "$tmp_dir/amoza_menu.sh" ]] && get_menu_version "$tmp_dir/amoza_menu.sh" || echo "nadare")"
 
-    [[ "$(file_sha256 "$tmp_dir/amoza_bot.py")" == "$(file_sha256 "$APP_DIR/bot.py")" ]] && bot_same=1
-    if [[ ! -f "$tmp_dir/amoza_menu.sh" ]] || [[ "$(file_sha256 "$tmp_dir/amoza_menu.sh")" == "$(file_sha256 "$SELF_BIN")" ]]; then
+    if [[ "$(file_sha256 "$tmp_dir/amoza_bot.py")" == "$(file_sha256 "$APP_DIR/bot.py")" ]] && [[ "$cur_bot_v" == "$new_bot_v" ]]; then
+        bot_same=1
+    fi
+    if [[ ! -f "$tmp_dir/amoza_menu.sh" ]] || { [[ "$(file_sha256 "$tmp_dir/amoza_menu.sh")" == "$(file_sha256 "$SELF_BIN")" ]] && [[ "$cur_menu_v" == "$new_menu_v" ]]; }; then
         menu_same=1
     fi
     if [[ -f "$tmp_dir/requirements.txt" ]] && [[ "$(file_sha256 "$tmp_dir/requirements.txt")" != "$(file_sha256 "$APP_DIR/requirements.txt")" ]]; then
         req_same=0
+    fi
+    if [[ -f "$tmp_dir/VERSION" ]] && [[ "$(file_sha256 "$tmp_dir/VERSION")" != "$(file_sha256 "$APP_DIR/VERSION")" ]]; then
+        ver_same=0
     fi
 
     line
@@ -828,7 +833,7 @@ do_update_online() {
     fi
     line
 
-    if [[ "$bot_same" -eq 1 && "$menu_same" -eq 1 && "$req_same" -eq 1 ]]; then
+    if [[ "$bot_same" -eq 1 && "$menu_same" -eq 1 && "$req_same" -eq 1 && "$ver_same" -eq 1 ]]; then
         read -rp "Hame chiz be rooze! Bazam nasb beshe? (y/n): " force_ok
         if [[ ! "$force_ok" =~ ^[Yy]$ ]]; then
             rm -rf "$tmp_dir"
@@ -1437,6 +1442,7 @@ while true; do
     db_sz=$([[ -f "$APP_DIR/bot.db" ]] && du -h "$APP_DIR/bot.db" | awk '{print $1}' || echo "nadare")
     env_st=$([[ -f "$APP_DIR/.env" ]] && echo "${GREEN}OK${NC}" || echo "${RED}NIST${NC}")
     bot_ver="$(get_bot_version)"
+    MENU_VERSION="$(load_project_version)"
     sig_st="$(verify_bot_attribution)"
     [[ "$sig_st" == "rasmi" ]] && sig_col="${GREEN}RASMI${NC}" || sig_col="${YELLOW}CUSTOM${NC}"
 
