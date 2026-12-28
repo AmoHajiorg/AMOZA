@@ -17,3 +17,5 @@ __pycache__/
 *.pyc
 *.pyo
 .DS_Store
+
+# Repository ignore rules documentation
