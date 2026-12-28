@@ -159,11 +159,11 @@ sudo amoza update offline    # نصب از روی فایل
 
 <br>
 
-**دانلود بسته نصب آفلاین AMOZA v3.5.0:**
+**دانلود بسته نصب آفلاین AMOZA v3.5.1:**
 
-[⬇️ دانلود AMOZA-v3.5.0-Offline.zip](https://github.com/user-attachments/files/36940492/AMOZA-v3.5.0-Offline.zip)
+[⬇️ دانلود AMOZA-v3.5.1-Offline.zip](https://github.com/AmoHajiorg/AMOZA/releases/download/v3.5.1/AMOZA-v3.5.1-Offline.zip)
 
-این بسته شامل دو فایل `amoza_bot.py` و `amoza_menu.sh` است.
+این بسته شامل فایل‌های `amoza_bot.py`، `amoza_menu.sh`، `VERSION`، `requirements.txt` و `SHA256SUMS` است.
 
 ۱. فایل ZIP را دانلود و استخراج کنید و هر دو فایل را در مسیر `/root/` سرور قرار دهید.
 
