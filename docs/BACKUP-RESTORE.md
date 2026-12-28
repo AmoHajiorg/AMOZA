@@ -68,3 +68,5 @@ sudo journalctl -u amoza -n 50 --no-pager
 <div dir="rtl">
 
 </div>
+
+<!-- Backup and recovery documentation -->
