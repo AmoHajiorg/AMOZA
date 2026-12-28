@@ -72,3 +72,5 @@ sudo bash /path/to/amoza_menu.sh
 - برای به‌روزرسانی از منوی رسمی `sudo amoza` استفاده کنید؛ فایل‌های برنامه را هنگام اجرای سرویس به‌صورت دستی جایگزین نکنید.
 
 </div>
+
+<!-- Installation and deployment documentation -->
