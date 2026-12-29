@@ -1,0 +1,9 @@
+{
+  "admin_ids": [],
+  "watchdog_enabled": false,
+  "watchdog_interval": 60,
+  "servers": {
+    "iran": { "label": "ایران", "host": "", "port": 22, "user": "root", "service": "" },
+    "kharej": { "label": "خارج", "host": "", "port": 22, "user": "root", "service": "" }
+  }
+}

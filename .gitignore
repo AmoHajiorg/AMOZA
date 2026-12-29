@@ -1,21 +1,17 @@
-# Secrets, Keys & Database
 .env
-.env.*
 .secret.key
-*.key
-*.pem
-*.db
-*.db-wal
-*.db-shm
-*.bak
-*.bak.*
-
-# Runtime & Virtualenv
+.ssh/
 venv/
-storage/
 __pycache__/
 *.pyc
-*.pyo
-.DS_Store
-
-# Repository ignore rules documentation
+*.db
+*.db-shm
+*.db-wal
+*.bak*
+backpack_config.json
+storage/backups/*
+storage/logs/*
+storage/temp/*
+.bashrc
+.bash_logout
+.profile

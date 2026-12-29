@@ -1426,6 +1426,18 @@ do_migrate() {
     fi
 }
 
+do_toggle_service() {
+    if systemctl is-active --quiet "$SERVICE"; then
+        systemctl stop "$SERVICE" && echo -e "${YELLOW}Service stop shod.${NC}" || echo -e "${RED}Khata dar stop.${NC}"
+    else
+        systemctl start "$SERVICE" && echo -e "${GREEN}Service start shod.${NC}" || echo -e "${RED}Khata dar start.${NC}"
+    fi
+}
+
+do_restart_service() {
+    systemctl restart "$SERVICE" && echo -e "${GREEN}Service restart shod.${NC}" || echo -e "${RED}Khata dar restart.${NC}"
+}
+
 need_root
 self_install
 
@@ -1460,8 +1472,14 @@ while true; do
     echo "  4) import      Bazyabi backup"
     echo "  5) uninstall   Hazf safe ya full"
     echo "  6) status      Vaziat va log"
+    if [[ "$st" == "active" ]]; then
+        echo "  7) stop        Stop kardan bot"
+    else
+        echo "  7) start       Start kardan bot"
+    fi
+    echo "  8) restart     Restart kardan bot"
     if [[ -d "$OLD_DIR" ]]; then
-        echo "  7) migrate     Enteghal az pgbot"
+        echo "  9) migrate     Enteghal az pgbot"
     fi
     echo "  0) exit        Khorooj"
     echo -e "${CYAN}------------------------------------------------${NC}"
@@ -1474,7 +1492,9 @@ while true; do
         4) do_import; pause ;;
         5) do_uninstall; pause ;;
         6) do_status ;;
-        7) do_migrate; pause ;;
+        7) do_toggle_service; pause ;;
+        8) do_restart_service; pause ;;
+        9) do_migrate; pause ;;
         0) exit 0 ;;
         *) echo -e "${RED}Eshtebahe.${NC}"; sleep 1 ;;
     esac
