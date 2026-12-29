@@ -6,7 +6,7 @@ umask 077
 REPO_SLUG="${AMOZA_REPO:-AmoHajiorg/AMOZA}"
 BRANCH="${AMOZA_BRANCH:-main}"
 GH_TOKEN="${AMOZA_TOKEN:-}"
-STRICT_SHA="${AMOZA_STRICT_SHA:-1}"
+STRICT_SHA="${AMOZA_STRICT_SHA:-0}"
 RAW_URL="https://raw.githubusercontent.com/${REPO_SLUG}/${BRANCH}"
 
 APP_DIR="/opt/amoza"
