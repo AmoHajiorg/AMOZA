@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 
 import httpx
 from telegram import (
+    CopyTextButton,
     InlineKeyboardButton as B,
     InlineKeyboardMarkup as M,
     ReplyKeyboardMarkup,
@@ -287,6 +288,9 @@ CREATE TABLE IF NOT EXISTS payg(
   last_warn_ts INTEGER DEFAULT 0,
   created TEXT DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS test_claims(tg_id INTEGER PRIMARY KEY, username TEXT, admin_id INTEGER,
+  gb INTEGER, hours INTEGER, expires_ts INTEGER, status TEXT DEFAULT 'active',
+  created TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS panel_alerts(
   admin_id INTEGER PRIMARY KEY,
   tg_id INTEGER,
@@ -310,6 +314,12 @@ for _col, _typ in (
 ):
     if _col not in _order_cols:
         db.execute(f"ALTER TABLE orders ADD COLUMN {_col} {_typ}")
+
+_test_cols = {r["name"] for r in db.execute("PRAGMA table_info(test_claims)").fetchall()}
+if "volume_mb" not in _test_cols:
+    db.execute("ALTER TABLE test_claims ADD COLUMN volume_mb INTEGER")
+if "sub_url" not in _test_cols:
+    db.execute("ALTER TABLE test_claims ADD COLUMN sub_url TEXT")
 
 _plan_cols = {r["name"] for r in db.execute("PRAGMA table_info(plans)").fetchall()}
 if "pos" not in _plan_cols:
@@ -344,6 +354,10 @@ for _k, _v in (
     ("auto_approve_enabled", "0"),
     ("auto_approve_minutes", "5"),
     ("support_contact", ""),
+    ("test_enabled", "1"),
+    ("test_gb", "5"),
+    ("test_mb", "5120"),
+    ("test_hours", "24"),
 ):
     db.execute("INSERT OR IGNORE INTO settings VALUES(?,?)", (_k, _v))
 
@@ -744,7 +758,8 @@ def menu(uid):
     rows = [
         ["🛒 خرید پنل نمایندگی", "➕ تمدید حجم"],
         ["📊 پنل‌های من", "🔗 اتصال پنل قبلی"],
-        ["👛 کیف پول", "☎️ پشتیبانی"],
+        ["🎁 کانفیگ تست", "👛 کیف پول"],
+        ["☎️ پشتیبانی"],
     ]
     if uid == OWNER:
         rows.append(["⚙️ مدیریت"])
@@ -772,6 +787,7 @@ MENUS = {
         ("💵 قیمت هر گیگ", "a:ppg"),
         ("⚡ مدیریت PAYG", "a:paygctl"),
         ("🎟 کد تخفیف", "a:codes"),
+        ("🎁 کانفیگ تست", "a:testcfg"),
         ("💳 متن پرداخت", "a:card"),
         ("🧾 سفارش‌های باز", "a:orders"),
         ("🤖 تأیید خودکار", "a:autoapprove"),
@@ -866,6 +882,195 @@ def payg_daily_cap_gb() -> int:
 
 def min_gb(kind: str) -> int:
     return _cfg_int("min_gb_new" if kind == "new" else "min_gb_renew", 20, 1)
+
+
+# ---------- کانفیگ تست ----------
+def test_cfg():
+    mb = _cfg_int("test_mb", 0, 0) or _cfg_int("test_gb", 5, 1) * 1024
+    return {
+        "enabled": get("test_enabled", "1") == "1",
+        "mb": mb,
+        "gb": mb / 1024,
+        "hours": _cfg_int("test_hours", 24, 1),
+    }
+
+
+def fmt_volume_mb(mb: int) -> str:
+    if mb >= 1024 and mb % 1024 == 0:
+        return f"{mb // 1024} گیگ"
+    if mb > 1024:
+        return f"{mb / 1024:.2f} گیگ ({mb} مگ)"
+    return f"{mb} مگ"
+
+
+def parse_volume_mb(text: str) -> int:
+    t = clean_digits(text).strip().lower().replace(" ", "")
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)(مگابایت|مگ|mb|m|گیگابایت|گیگ|gb|g)?", t)
+    if not m:
+        raise ValueError("حجم را مثل 500مگ یا 5گیگ بفرستید.")
+    val = float(m[1])
+    unit = m[2] or "gb"
+    mb = int(round(val if unit in ("مگابایت", "مگ", "mb", "m") else val * 1024))
+    if not 1 <= mb <= 1024 * 1024:
+        raise ValueError("حجم باید بین 1 مگ تا 1024 گیگ باشد.")
+    return mb
+
+
+def test_claim_row(uid: int):
+    return q("SELECT * FROM test_claims WHERE tg_id=?", uid).fetchone()
+
+
+def _test_left_text(expires_ts: int) -> str:
+    left = int(expires_ts) - int(time.time())
+    if left <= 0:
+        return "منقضی شده"
+    h, m = divmod(left // 60, 60)
+    return f"{h} ساعت و {m} دقیقه" if h else f"{m} دقیقه"
+
+
+def render_test_menu(uid: int):
+    cfg = test_cfg()
+    row = test_claim_row(uid)
+    lines = [
+        "🎁 <b>کانفیگ تست رایگان</b>",
+        "━━━━━━━━━━━━━━",
+        f"📦 حجم تست: <b>{fmt_volume_mb(cfg['mb'])}</b>",
+        f"⏱ مدت تست: <b>{cfg['hours']} ساعت</b>",
+        "👤 هر کاربر فقط <b>یک بار</b> می‌تواند تست بگیرد.",
+    ]
+    rows = []
+    if not cfg["enabled"]:
+        lines.append("\n⏸ دریافت کانفیگ تست موقتاً غیرفعال است.")
+    elif row and row["status"] == "active" and int(row["expires_ts"]) > int(time.time()):
+        lines.append(
+            f"\n✅ تست شما فعال است.\n👤 یوزرنیم: <code>{html.escape(row['username'])}</code>"
+            f"\n⏳ زمان باقی‌مانده: <b>{_test_left_text(row['expires_ts'])}</b>"
+        )
+        rows.append([btn("🔗 مشاهده لینک‌های تست", "test:links", "primary")])
+    elif row:
+        lines.append("\nℹ️ شما قبلاً کانفیگ تست دریافت کرده‌اید.")
+    else:
+        rows.append([btn("🎁 دریافت کانفیگ تست", "test:claim", "success")])
+    rows.append([btn("🔙 بازگشت به منو", "home")])
+    return "\n".join(lines), M(rows)
+
+
+async def fetch_test_links(sub_url: str):
+    """لینک‌های تکی کانفیگ را از اشتراک می‌خواند تا جدا از ساب هم قابل کپی باشند."""
+    try:
+        async with httpx.AsyncClient(timeout=20, verify=PANEL_VERIFY_SSL) as cl:
+            r = await cl.get(sub_url)
+            r.raise_for_status()
+            text = r.text.strip()
+        if "://" not in text:
+            padded = text + "=" * (-len(text) % 4)
+            text = base64.b64decode(padded).decode("utf-8", "ignore")
+        return [ln.strip() for ln in text.splitlines() if "://" in ln]
+    except Exception as e:
+        logging.warning("fetch test links failed: %s", e)
+        return []
+
+
+def test_links_text(username: str, sub_url: str, links, cfg) -> str:
+    from urllib.parse import unquote
+    lines = [
+        "🎉 <b>کانفیگ تست شما آماده است</b>",
+        "━━━━━━━━━━━━━━",
+        f"👤 یوزرنیم: <code>{html.escape(username)}</code>",
+        f"📦 حجم: <b>{fmt_volume_mb(cfg['mb'])}</b> | ⏱ مدت: <b>{cfg['hours']} ساعت</b>",
+        "",
+        "🔗 <b>لینک اشتراک</b> (روی لینک بزنید تا کپی شود):",
+        f"<code>{html.escape(sub_url)}</code>",
+    ]
+    if links:
+        lines.append("")
+        lines.append("📋 <b>لینک‌های تکی</b> (اگه اشتراک کار نکرد، این‌ها رو جدا کپی کنید):")
+        for ln in links:
+            name = unquote(ln.rsplit("#", 1)[1]) if "#" in ln else ""
+            if name:
+                lines.append(f"• {html.escape(name)}")
+            lines.append(f"<code>{html.escape(ln)}</code>")
+        lines.append("")
+        lines.append("📦 <b>همه لینک‌ها با هم</b> (یه ضربه = کپی همه):")
+        lines.append("<code>" + "\n".join(html.escape(ln) for ln in links) + "</code>")
+    lines.append("━━━━━━━━━━━━━━")
+    lines.append("🔐 این لینک‌ها را نزد خود نگه دارید و به کسی ندهید.")
+    return "\n".join(lines)
+
+
+def test_links_kb(sub_url: str, links, tail_rows=None):
+    """دکمه شیشه‌ای کپی برای اشتراک و هر لینک تکی (محدودیت تلگرام: ۲۵۶ کاراکتر)."""
+    from urllib.parse import unquote
+    rows = []
+    if sub_url and len(sub_url) <= 256:
+        rows.append([B("📋 کپی لینک اشتراک", copy_text=CopyTextButton(sub_url))])
+    for ln in links or []:
+        if len(ln) > 256:
+            continue
+        name = unquote(ln.rsplit("#", 1)[1]) if "#" in ln else "کانفیگ"
+        rows.append([B(f"📋 کپی {name}"[:60], copy_text=CopyTextButton(ln))])
+    rows.extend(tail_rows or [])
+    return M(rows)
+
+
+def render_test_admin():
+    cfg = test_cfg()
+    total = q("SELECT COUNT(*) FROM test_claims").fetchone()[0]
+    active = q(
+        "SELECT COUNT(*) FROM test_claims WHERE status='active' AND expires_ts>?",
+        int(time.time()),
+    ).fetchone()[0]
+    txt = (
+        "🎁 <b>تنظیمات کانفیگ تست</b>\n━━━━━━━━━━━━━━\n"
+        f"وضعیت: <b>{'🟢 روشن' if cfg['enabled'] else '🔴 خاموش'}</b>\n"
+        f"📦 حجم هر تست: <b>{fmt_volume_mb(cfg['mb'])}</b>\n"
+        f"⏱ مدت هر تست: <b>{cfg['hours']} ساعت</b>\n"
+        f"👥 تست‌های داده‌شده: <b>{total}</b> | فعال: <b>{active}</b>\n\n"
+        "👇 با دکمه‌ها تنظیم کنید:"
+    )
+    gb_row = [btn(fmt_volume_mb(v), f"a:test_gb:{v}", "success" if v == cfg["mb"] else None) for v in (100, 500, 1024, 5120, 10240, 20480)]
+    hr_row = [btn(f"{v} ساعت", f"a:test_hours:{v}", "success" if v == cfg["hours"] else None) for v in (1, 6, 12, 24, 72, 168)]
+    kb = M([
+        [btn("⏯ روشن/خاموش تست", "a:test_toggle", "primary")],
+        gb_row[:3], gb_row[3:],
+        [btn("✏️ حجم دلخواه (مگ/گیگ)", "a:test_custom_gb")],
+        hr_row[:3], hr_row[3:],
+        [btn("✏️ زمان دلخواه (ساعت)", "a:test_custom_hours")],
+        [btn("👥 انتخاب گروه تست", "a:test_group")],
+        [btn("♻️ ریست تست همه کاربران", "a:test_reset", "danger")],
+        [btn("🔙 بازگشت", "a:cat:sales")],
+    ])
+    return txt, kb
+
+
+async def test_watch(app):
+    """پس از پایان مدت تست، پنل تست را غیرفعال می‌کند."""
+    while True:
+        try:
+            rows = q(
+                "SELECT * FROM test_claims WHERE status='active' AND expires_ts<=?",
+                int(time.time()),
+            ).fetchall()
+            for r in rows:
+                try:
+                    await panel.modify(r["admin_id"], status="disabled")
+                except PanelError as e:
+                    logging.warning("test expire disable failed for %s: %s", r["username"], e)
+                    continue
+                q("UPDATE test_claims SET status='expired' WHERE tg_id=?", r["tg_id"])
+                try:
+                    await app.bot.send_message(
+                        r["tg_id"],
+                        "⏰ مدت کانفیگ تست شما تمام شد و پنل تست غیرفعال شد.\n"
+                        "برای ادامه، از «🛒 خرید پنل نمایندگی» پنل اصلی بگیرید. 🌹",
+                        reply_markup=menu(r["tg_id"]),
+                    )
+                except TelegramError:
+                    pass
+        except Exception:
+            logging.exception("test_watch failed")
+        await asyncio.sleep(60)
+
 
 
 def approx_payg_gb(bal: int) -> int:
@@ -1552,10 +1757,11 @@ async def post_init(app):
     app.bot_data["watch"] = asyncio.create_task(watch(app))
     app.bot_data["orders_loop"] = asyncio.create_task(orders_background_loop(app))
     app.bot_data["payg_watch"] = asyncio.create_task(payg_watch(app))
+    app.bot_data["test_watch"] = asyncio.create_task(test_watch(app))
 
 
 async def post_shutdown(app):
-    for k in ("watch", "orders_loop", "tunnel_watch", "payg_watch"):
+    for k in ("watch", "orders_loop", "tunnel_watch", "payg_watch", "test_watch"):
         task = app.bot_data.get(k)
         if task and not task.done():
             task.cancel()
@@ -1878,6 +2084,7 @@ async def on_text(u: Update, c: ContextTypes.DEFAULT_TYPE):
         "📊 پنل‌های من",
         "🔗 اتصال پنل قبلی",
         "⚙️ مدیریت",
+        "🎁 کانفیگ تست",
         "👛 کیف پول",
         "☎️ پشتیبانی",
     }
@@ -1919,6 +2126,9 @@ async def on_text(u: Update, c: ContextTypes.DEFAULT_TYPE):
         return await start_form(say, d, "link")
     if text == "⚙️ مدیریت" and uid == OWNER:
         return await say("⚙️ پنل مدیریت", reply_markup=admin_menu())
+    if text == "🎁 کانفیگ تست":
+        txt, kb = render_test_menu(uid)
+        return await say(txt, reply_markup=kb, parse_mode="HTML")
     if text == "👛 کیف پول":
         msg, kb = render_wallet_view(uid, "all", 0)
         return await say(msg, reply_markup=kb, parse_mode="HTML")
@@ -2135,6 +2345,15 @@ async def on_text(u: Update, c: ContextTypes.DEFAULT_TYPE):
         audit(uid, "gift_broadcast_gb", gift_id, f"gb={gb} sent={sent} failed={failed}")
         await log_event(c.application, "users", f"🎁 هدیه حجم <b>{gb:,} GB</b> به <b>{sent}</b> کاربر ارسال شد (ناموفق: {failed}).")
         return await say(f"✅ هدیه حجم {gb:,} GB به {sent} کاربر ارسال شد (ناموفق: {failed}).", reply_markup=menu(uid))
+    if step in ("test_custom_gb", "test_custom_hours"):
+        try:
+            v = parse_volume_mb(text) if step == "test_custom_gb" else number(text, 1, 8760)
+        except ValueError as e:
+            return await say(f"⚠️ {e}", reply_markup=BACK)
+        put("test_mb" if step == "test_custom_gb" else "test_hours", v)
+        d.clear()
+        txt, kb = render_test_admin()
+        return await say(txt, reply_markup=kb, parse_mode="HTML")
     if step == "mingb_new":
         try:
             v = number(text, 1, 100000)
@@ -2538,6 +2757,87 @@ async def on_button(u: Update, c: ContextTypes.DEFAULT_TYPE):
                 q("UPDATE orders SET status='cancelled' WHERE id=? AND tg_id=? AND status='receipt'", d["order"], uid)
             d.clear()
             return await say("🏠 به منوی اصلی برگشتید.", reply_markup=menu(uid))
+
+        if key == "test":
+            act = args[0] if args else "menu"
+            if act == "menu":
+                txt, kb = render_test_menu(uid)
+                return await say(txt, reply_markup=kb, parse_mode="HTML")
+            if act == "links":
+                row = test_claim_row(uid)
+                if not row or not row["sub_url"]:
+                    return await ans("لینکی ثبت نشده است.", show_alert=True)
+                sub_url = decrypt_secret(row["sub_url"])
+                links = await fetch_test_links(sub_url)
+                cfg = {"mb": row["volume_mb"] or (row["gb"] or 1) * 1024, "hours": row["hours"]}
+                return await say(
+                    test_links_text(row["username"], sub_url, links, cfg),
+                    reply_markup=test_links_kb(sub_url, links, [[btn("🔙 بازگشت", "test:menu")]]),
+                    parse_mode="HTML",
+                )
+            if act == "claim":
+                cfg = test_cfg()
+                if not cfg["enabled"]:
+                    return await ans("⏸ دریافت کانفیگ تست موقتاً غیرفعال است.", show_alert=True)
+                _b = q("SELECT blocked FROM users WHERE tg_id=?", uid).fetchone()
+                if _b and _b["blocked"]:
+                    return await ans("⛔ حساب شما مسدود است.", show_alert=True)
+                if test_claim_row(uid) and uid != OWNER:
+                    txt, kb = render_test_menu(uid)
+                    return await say(txt, reply_markup=kb, parse_mode="HTML")
+                if not get("url"):
+                    return await ans("⏳ تست هنوز فعال نشده است. کمی بعد دوباره سر بزنید.", show_alert=True)
+                await ans("⏳ در حال ساخت کانفیگ تست...")
+                username = f"test_{uid}"
+                expires_ts = int(time.time()) + cfg["hours"] * 3600
+                async with lock:
+                    gid = _cfg_int("test_group_id", 0, 0)
+                    if not gid:
+                        groups = (await panel.call("GET", "/api/groups")).get("groups") or []
+                        if not groups:
+                            raise PanelError("گروهی در پنل تعریف نشده است.")
+                        gid = groups[0]["id"]
+                    if uid == OWNER:
+                        try:
+                            await panel.call("DELETE", f"/api/user/{username}")
+                        except PanelError:
+                            pass
+                    a = await panel.call(
+                        "POST", "/api/user",
+                        json={
+                            "username": username,
+                            "data_limit": cfg["mb"] * 1024 * 1024,
+                            "expire": expires_ts,
+                            "group_ids": [gid],
+                            "note": f"amoza test tg:{uid}",
+                            "status": "active",
+                            "data_limit_reset_strategy": "no_reset",
+                        },
+                    )
+                    sub_url = a.get("subscription_url") or ""
+                    q(
+                        "INSERT OR REPLACE INTO test_claims"
+                        "(tg_id, username, admin_id, gb, volume_mb, hours, expires_ts, status, sub_url) "
+                        "VALUES(?,?,?,?,?,?,?,'active',?)",
+                        uid, username, a["id"], max(1, round(cfg["mb"] / 1024)), cfg["mb"],
+                        cfg["hours"], expires_ts, encrypt_secret(sub_url),
+                    )
+                audit(uid, "test_claim", username, f"mb={cfg['mb']} hours={cfg['hours']}")
+                c.application.create_task(log_event(
+                    c.application, "users",
+                    f"🎁 کانفیگ تست داده شد: <code>{html.escape(username)}</code> "
+                    f"({fmt_volume_mb(cfg['mb'])} / {cfg['hours']} ساعت) به <code>{uid}</code>",
+                ))
+                links = await fetch_test_links(sub_url) if sub_url else []
+                return await say(
+                    test_links_text(username, sub_url, links, cfg),
+                    reply_markup=test_links_kb(sub_url, links, [
+                        [btn("🔗 مشاهده دوباره لینک‌ها", "test:links", "primary")],
+                        [btn("🔙 بازگشت به منو", "home")],
+                    ]),
+                    parse_mode="HTML",
+                )
+            return
 
         if key == "my":
             if int(args[0]) in [x["admin_id"] for x in mine(uid)]:
@@ -3017,6 +3317,53 @@ async def on_button(u: Update, c: ContextTypes.DEFAULT_TYPE):
                 )
             if act == "cat":
                 return await say("⚙️ پنل مدیریت", reply_markup=M(grid(MENUS[args[1]]) + [[btn("🔙 بازگشت", "a:home")]]))
+            if act == "testcfg":
+                txt, kb = render_test_admin()
+                return await say(txt, reply_markup=kb, parse_mode="HTML")
+            if act == "test_toggle":
+                put("test_enabled", "0" if get("test_enabled", "1") == "1" else "1")
+                txt, kb = render_test_admin()
+                await ans("✅ وضعیت کانفیگ تست تغییر کرد")
+                return await say(txt, reply_markup=kb, parse_mode="HTML")
+            if act in ("test_gb", "test_hours"):
+                v = max(1, min(1024 * 1024 if act == "test_gb" else 8760, int(args[1])))
+                put("test_mb" if act == "test_gb" else "test_hours", v)
+                txt, kb = render_test_admin()
+                await ans("✅ ذخیره شد")
+                return await say(txt, reply_markup=kb, parse_mode="HTML")
+            if act in ("test_custom_gb", "test_custom_hours"):
+                d["step"] = act
+                return await say(
+                    "📦 حجم هر تست چقدر باشد؟\nمثلاً: 500مگ یا 5گیگ (عدد تنها = گیگ)" if act == "test_custom_gb"
+                    else "⏱ مدت هر تست چند ساعت باشد؟ (مثلاً 24)",
+                    reply_markup=M([[btn("🔙 بازگشت", "a:testcfg")]]),
+                )
+            if act == "test_group":
+                groups = (await panel.call("GET", "/api/groups")).get("groups") or []
+                cur = _cfg_int("test_group_id", 0, 0)
+                rows = [[btn(f"{'✅ ' if g['id'] == cur else ''}{g['name']}", f"a:test_group_set:{g['id']}")]
+                        for g in groups]
+                rows.append([btn("🔙 بازگشت", "a:testcfg")])
+                return await say("👥 گروه کانفیگ تست را انتخاب کنید:", reply_markup=M(rows))
+            if act == "test_group_set":
+                put("test_group_id", int(args[1]))
+                txt, kb = render_test_admin()
+                await ans("✅ گروه تست ذخیره شد")
+                return await say(txt, reply_markup=kb, parse_mode="HTML")
+            if act == "test_reset":
+                return await say(
+                    "♻️ سابقه تست همه کاربران پاک شود تا دوباره بتوانند تست بگیرند؟\n"
+                    "پنل‌های تست فعلی حذف نمی‌شوند.",
+                    reply_markup=M([
+                        [btn("بله، ریست شود", "a:test_reset_ok", "danger"), btn("خیر", "a:testcfg")],
+                    ]),
+                )
+            if act == "test_reset_ok":
+                q("DELETE FROM test_claims")
+                audit(uid, "test_reset_all")
+                txt, kb = render_test_admin()
+                await ans("✅ ریست شد")
+                return await say(txt, reply_markup=kb, parse_mode="HTML")
             if act == "mingb":
                 return await say(
                     f"📏 <b>تنظیمات حداقل حجم دلخواه</b>\n"
